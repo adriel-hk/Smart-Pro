@@ -1,5 +1,10 @@
 package com.example.data.repository
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
@@ -522,7 +527,7 @@ class StoreRepository(
             val safeDiscount = discountAmount.coerceIn(0.0, subtotal)
             val netHt = (subtotal - safeDiscount).coerceAtLeast(0.0)
             val taxRate = if (settings.taxEnabled) settings.vatRate else 0.0
-            val taxAmount = netHt * (taxRate / 100.0)
+            val taxAmount = Math.round(netHt * (taxRate / 100.0)).toDouble()
             val totalTtc = netHt + taxAmount
             val totalCost = cart.sumOf { it.product.purchasePrice * it.quantity }
             val profit = netHt - totalCost
@@ -725,7 +730,7 @@ class StoreRepository(
 
         // Opportunistic cloud sync if online mode
         if (!settings.offlineModeEnabled && !cloudUid.isNullOrBlank()) {
-            syncPendingToCloud(cloudUid)
+            syncInBackground(cloudUid)
         }
         return Result.success(result)
     }
@@ -785,7 +790,7 @@ class StoreRepository(
         }
         if (!cloudUid.isNullOrBlank()) {
             cloudSync.cancelSale(cloudUid, sale.invoiceNumber)
-            syncPendingToCloud(cloudUid)
+            syncInBackground(cloudUid)
         }
         return Result.success(Unit)
     }
@@ -812,7 +817,7 @@ class StoreRepository(
         val safeDiscount = discount.coerceIn(0.0, computedHt)
         val netHt = (computedHt - safeDiscount).coerceAtLeast(0.0)
         val taxRate = if (settings.taxEnabled) settings.vatRate else 0.0
-        val taxAmt = netHt * (taxRate / 100.0)
+        val taxAmt = Math.round(netHt * (taxRate / 100.0)).toDouble()
         val totalTtc = netHt + taxAmt
         val effectivePaid = if (invoiceType == "PROFORMA") 0.0 else amountPaid.coerceAtMost(totalTtc)
         val due = (totalTtc - effectivePaid).coerceAtLeast(0.0)
@@ -2262,7 +2267,7 @@ class StoreRepository(
             )
         )
         if (!cloudUid.isNullOrBlank()) {
-            cloudSync.upsertStoreProfile(cloudUid, newSettings)
+            syncScope.launch { cloudSync.upsertStoreProfile(cloudUid, newSettings) }
         }
     }
 
@@ -2550,6 +2555,14 @@ class StoreRepository(
     }
 
     // --- Cloud Synchronization (Offline-First Queue + Conflict Resolution) ---
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val syncMutex = Mutex()
+
+    /** La vente ne doit jamais attendre le réseau : la facture s'affiche tout de suite. */
+    private fun syncInBackground(cloudUid: String) {
+        syncScope.launch { syncMutex.withLock { syncPendingToCloud(cloudUid) } }
+    }
+
     suspend fun syncPendingToCloud(cloudUid: String): Result<Int> {
         var syncedCount = 0
         return try {
@@ -2578,7 +2591,8 @@ class StoreRepository(
             val settings = adminDao.getSettingsOnce()
             if (settings != null) {
                 cloudSync.upsertStoreProfile(cloudUid, settings)
-                adminDao.upsertSettings(settings.copy(lastSyncAt = System.currentTimeMillis()))
+                // Relire : une vente a pu avancer le numéro de facture pendant l'envoi.
+                adminDao.getSettingsOnce()?.let { adminDao.upsertSettings(it.copy(lastSyncAt = System.currentTimeMillis())) }
                 syncedCount++
             }
             Result.success(syncedCount)
