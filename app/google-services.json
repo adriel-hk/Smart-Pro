@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "148590154780-5psm2ebjoeq9n3c6k7q6fmbg162h9f98.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.adrielhk.smartstorepro",
+            "certificate_hash": "c03cf215810468046e17b1062dcbb9d1ca8434eb"
+          }
+        },
+        {
           "client_id": "148590154780-j02u0k0llnb1pmur62dl9inn0konbb1u.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
