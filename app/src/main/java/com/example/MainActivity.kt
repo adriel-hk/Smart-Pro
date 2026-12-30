@@ -233,6 +233,7 @@ private fun SmartStoreMainShell(
             NavMeta(StoreRoute.CASH_REGISTER, Icons.Rounded.AccountBalanceWallet, AppPermission.VIEW_CASH_REGISTER),
             NavMeta(StoreRoute.FINANCES, Icons.Rounded.TrendingUp, AppPermission.VIEW_FINANCES),
             NavMeta(StoreRoute.REPORTS, Icons.Rounded.Assessment, AppPermission.VIEW_REPORTS),
+            NavMeta(StoreRoute.DAILY_REPORT, Icons.Rounded.Summarize, AppPermission.VIEW_REPORTS),
             NavMeta(StoreRoute.DOCUMENTS, Icons.Rounded.FolderCopy),
             NavMeta(StoreRoute.CALCULATOR, Icons.Rounded.Calculate),
             NavMeta(StoreRoute.DESKTOP_SYNC, Icons.Rounded.Computer),
@@ -853,6 +854,7 @@ private fun SmartStoreMainShell(
                                     viewModel.registerExportedDoc(context, fn, mime, ext, cat, bytes, notes)
                                 }
                             )
+                            StoreRoute.DAILY_REPORT -> DailyReportScreen(viewModel = viewModel)
                             StoreRoute.DOCUMENTS -> DocumentsScreen(
                                 documents = documents,
                                 onImportAnyUri = { uri, cat, notes -> viewModel.importAnyFile(context, uri, cat, notes) },
