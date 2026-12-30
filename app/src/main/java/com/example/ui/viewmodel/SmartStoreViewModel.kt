@@ -43,6 +43,7 @@ enum class StoreRoute(val title: String, val group: String) {
     CASH_REGISTER("Caisse", "Caisse"),
     FINANCES("Finances & Dépenses", "Finances"),
     REPORTS("Rapports & Exports", "Rapports"),
+    DAILY_REPORT("Rapport journalier", "Rapports"),
     DOCUMENTS("Documents & Import/Export", "Documents"),
     CALCULATOR("Calculatrice scientifique", "Outils"),
     DESKTOP_SYNC("Version Ordinateur", "Outils"),
