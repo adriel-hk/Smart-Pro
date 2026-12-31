@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "676647417576",
+    "project_id": "smart-pro1-d5c78",
+    "storage_bucket": "smart-pro1-d5c78.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:676647417576:android:080fd63cce72a4a7b67b5d",
+        "android_client_info": {
+          "package_name": "com.adrielhk.smartpro"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "676647417576-inf616ld88ou08f85s3g4o54jk4veop4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.adrielhk.smartpro",
+            "certificate_hash": "c03cf215810468046e17b1062dcbb9d1ca8434eb"
+          }
+        },
+        {
+          "client_id": "676647417576-kcumaom8ge59msn3th0t3t218o61dr9o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC6KqOhr-_jSeKunWNyv36nf6aEjjA8CEg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "676647417576-kcumaom8ge59msn3th0t3t218o61dr9o.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
