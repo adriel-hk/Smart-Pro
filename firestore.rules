@@ -1,0 +1,329 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCloudStoreProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 160 &&
+             data.city is string && data.city.size() <= 100 &&
+             data.location is string && data.location.size() <= 160 &&
+             data.address is string && data.address.size() <= 200 &&
+             data.phone is string && data.phone.size() <= 64 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.structureType is string && data.structureType.size() >= 1 && data.structureType.size() <= 40 &&
+             data.logoKey is string && data.logoKey.size() >= 1 && data.logoKey.size() <= 40 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCloudProduct(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.localId is int && data.localId >= 0 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+             data.sku is string && data.sku.size() <= 64 &&
+             data.barcode is string && data.barcode.size() <= 64 &&
+             data.categoryName is string && data.categoryName.size() <= 80 &&
+             (data.purchasePrice is int || data.purchasePrice is float) && data.purchasePrice >= 0 &&
+             (data.sellingPrice is int || data.sellingPrice is float) && data.sellingPrice >= 0 &&
+             data.stockQuantity is int && data.stockQuantity >= 0 &&
+             data.minThreshold is int && data.minThreshold >= 0 &&
+             data.unit is string && data.unit.size() <= 32 &&
+             data.status in ['ACTIF', 'INACTIF', 'ARCHIVE'] &&
+             data.clientUpdatedAt is int && data.clientUpdatedAt > 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCloudSale(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 64 &&
+             data.customerName is string && data.customerName.size() <= 120 &&
+             data.cashierName is string && data.cashierName.size() >= 1 && data.cashierName.size() <= 120 &&
+             (data.totalAmount is int || data.totalAmount is float) && data.totalAmount >= 0 &&
+             (data.profit is int || data.profit is float) &&
+             data.paymentMethod is string && data.paymentMethod.size() >= 1 && data.paymentMethod.size() <= 64 &&
+             data.status in ['VALIDEE', 'ANNULEE'] &&
+             data.itemCount is int && data.itemCount >= 1 &&
+             data.clientCreatedAt is int && data.clientCreatedAt > 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCloudAuditLog(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 120 &&
+             data.action is string && data.action.size() >= 1 && data.action.size() <= 300 &&
+             data.module is string && data.module.size() >= 1 && data.module.size() <= 80 &&
+             data.details is string && data.details.size() <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCloudBackup(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.label is string && data.label.size() >= 1 && data.label.size() <= 160 &&
+             data.backupType in ['AUTOMATIQUE', 'MANUELLE'] &&
+             data.recordCount is int && data.recordCount >= 0 &&
+             data.summary is string && data.summary.size() <= 400 &&
+             data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 700000 &&
+             data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // ---- Super administrateur ----
+    // Adresse exacte, vérifiée par Google : un compte créé par mot de passe non vérifié est refusé.
+    function isSuperAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'massockjunior7@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isBlocked(userId) {
+      return exists(/databases/$(database)/documents/account_controls/$(userId)) &&
+             get(/databases/$(database)/documents/account_controls/$(userId)).data.get('blocked', false) == true;
+    }
+
+    function isActiveOwner(userId) {
+      return isOwner(userId) && !isBlocked(userId);
+    }
+
+    // Fiche de contact de chaque compte (aucune donnée commerciale).
+    match /accounts/{accountId} {
+      allow get: if isOwner(accountId) || isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create, update: if isOwner(accountId) &&
+                               incoming().keys().hasOnly(['uid', 'email', 'storeName', 'city', 'phone', 'lastSeenAt']) &&
+                               incoming().uid == accountId &&
+                               incoming().email is string && incoming().email.size() <= 120 &&
+                               incoming().get('storeName', '').size() <= 160 &&
+                               incoming().get('city', '').size() <= 100 &&
+                               incoming().get('phone', '').size() <= 64 &&
+                               incoming().lastSeenAt == request.time;
+    }
+
+    // Blocage et prolongation : le client lit les siens, seul le super administrateur écrit.
+    match /account_controls/{accountId} {
+      allow get: if isOwner(accountId) || isSuperAdmin();
+      allow list, create, update: if isSuperAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isSignedIn();
+      allow create, update: if isSuperAdmin() && incoming().message is string && incoming().message.size() <= 500;
+    }
+
+    // Réglages globaux : lus par tous les comptes, modifiés par le super administrateur.
+    match /app_config/{configId} {
+      allow get: if isSignedIn();
+      allow create, update: if isSuperAdmin() &&
+                               incoming().trialDays is int && incoming().trialDays >= 0 && incoming().trialDays <= 90 &&
+                               incoming().maintenance is bool;
+    }
+
+    // Notes privées et journal : invisibles pour les clients.
+    match /admin_notes/{accountId} {
+      allow get, list, create, update: if isSuperAdmin();
+    }
+
+    match /admin_logs/{logId} {
+      allow get, list, create: if isSuperAdmin();
+    }
+
+    // ---- Licences SMART STORE ----
+    // Empreintes SHA-256 des codes créés depuis l'application par le super administrateur.
+    match /license_codes/{codeHash} {
+      allow get, list: if isSuperAdmin();
+      allow create: if isSuperAdmin() &&
+                       incoming().keys().hasOnly(['plan', 'createdAt', 'note']) &&
+                       incoming().get('note', '').size() <= 80 &&
+                       incoming().plan in ['BOUTIQUE', 'ENTREPRISE'];
+      // Seul un code jamais utilisé peut être retiré.
+      allow delete: if isSuperAdmin() && !exists(/databases/$(database)/documents/license_claims/$(codeHash));
+    }
+
+    // Un code = un seul compte, une seule fois (pas de modification ni de suppression côté client).
+    match /license_claims/{codeHash} {
+      allow get, list: if isSignedIn() && (isSuperAdmin() || resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       exists(/databases/$(database)/documents/license_codes/$(codeHash)) &&
+                       incoming().keys().hasOnly(['uid', 'plan', 'activatedAt']) &&
+                       incoming().keys().hasAll(['uid', 'plan', 'activatedAt']) &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().activatedAt == request.time &&
+                       incoming().plan == get(/databases/$(database)/documents/license_codes/$(codeHash)).data.plan;
+      allow update, delete: if false;
+    }
+
+    // Début de l'essai gratuit, horodaté par le serveur, non modifiable.
+    match /license_trials/{trialUid} {
+      allow get: if isOwner(trialUid) || isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isOwner(trialUid) &&
+                       incoming().keys().hasOnly(['uid', 'startedAt']) &&
+                       incoming().keys().hasAll(['uid', 'startedAt']) &&
+                       incoming().uid == trialUid &&
+                       incoming().startedAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get, list, write: if false;
+
+      match /sync_store_profile/{profileId} {
+        allow get: if isActiveOwner(userId) && isValidId(profileId);
+        allow list: if isActiveOwner(userId);
+
+        allow create: if isActiveOwner(userId) &&
+                         isValidId(profileId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'storeName', 'city', 'location', 'address',
+                           'phone', 'email', 'structureType', 'logoKey', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'storeName', 'city', 'location', 'address',
+                           'phone', 'email', 'structureType', 'logoKey', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCloudStoreProfile(incoming(), userId);
+
+        allow update: if isActiveOwner(userId) &&
+                         isValidId(profileId) &&
+                         isValidCloudStoreProfile(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'storeName', 'city', 'location', 'address',
+                           'phone', 'email', 'structureType', 'logoKey', 'updatedAt'
+                         ]);
+
+        allow delete: if isActiveOwner(userId) && isValidId(profileId);
+      }
+
+      match /sync_products/{productId} {
+        allow get: if isActiveOwner(userId) && isValidId(productId);
+        allow list: if isActiveOwner(userId);
+
+        allow create: if isActiveOwner(userId) &&
+                         isValidId(productId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'localId', 'name', 'sku', 'barcode', 'categoryName',
+                           'purchasePrice', 'sellingPrice', 'stockQuantity', 'minThreshold',
+                           'unit', 'status', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'localId', 'name', 'sku', 'barcode', 'categoryName',
+                           'purchasePrice', 'sellingPrice', 'stockQuantity', 'minThreshold',
+                           'unit', 'status', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCloudProduct(incoming(), userId);
+
+        allow update: if isActiveOwner(userId) &&
+                         isValidId(productId) &&
+                         isValidCloudProduct(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().localId == existing().localId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'sku', 'barcode', 'categoryName', 'purchasePrice',
+                           'sellingPrice', 'stockQuantity', 'minThreshold', 'unit',
+                           'status', 'clientUpdatedAt', 'updatedAt'
+                         ]);
+
+        allow delete: if isActiveOwner(userId) && isValidId(productId);
+      }
+
+      match /sync_sales/{saleId} {
+        allow get: if isActiveOwner(userId) && isValidId(saleId);
+        allow list: if isActiveOwner(userId);
+
+        allow create: if isActiveOwner(userId) &&
+                         isValidId(saleId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'invoiceNumber', 'customerName', 'cashierName',
+                           'totalAmount', 'profit', 'paymentMethod', 'status',
+                           'itemCount', 'clientCreatedAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'invoiceNumber', 'customerName', 'cashierName',
+                           'totalAmount', 'profit', 'paymentMethod', 'status',
+                           'itemCount', 'clientCreatedAt', 'createdAt', 'updatedAt', 'items'
+                         ]) &&
+                         (!('items' in incoming()) || (incoming().items is list && incoming().items.size() <= 200)) &&
+                         isValidCloudSale(incoming(), userId);
+
+        // Terminal state lock: ANNULEE sales cannot be re-opened
+        allow update: if isActiveOwner(userId) &&
+                         isValidId(saleId) &&
+                         isValidCloudSale(incoming(), userId) &&
+                         existing().status != 'ANNULEE' &&
+                         incoming().userId == existing().userId &&
+                         incoming().invoiceNumber == existing().invoiceNumber &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().clientCreatedAt == existing().clientCreatedAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      match /sync_audit_logs/{logId} {
+        allow get: if isActiveOwner(userId) && isValidId(logId);
+        allow list: if isActiveOwner(userId);
+
+        // Immutable append-only audit log
+        allow create: if isActiveOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'staffName', 'action', 'module', 'details', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'staffName', 'action', 'module', 'details', 'createdAt'
+                         ]) &&
+                         isValidCloudAuditLog(incoming(), userId);
+
+        allow update, delete: if false;
+      }
+
+      match /sync_backups/{backupId} {
+        allow get: if isActiveOwner(userId) && isValidId(backupId);
+        allow list: if isActiveOwner(userId);
+
+        allow create: if isActiveOwner(userId) &&
+                         isValidId(backupId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'label', 'backupType', 'recordCount',
+                           'summary', 'payloadJson', 'createdByName', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'label', 'backupType', 'recordCount',
+                           'summary', 'payloadJson', 'createdByName', 'createdAt'
+                         ]) &&
+                         isValidCloudBackup(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isActiveOwner(userId) && isValidId(backupId);
+      }
+    }
+  }
+}
