@@ -1,7 +1,7 @@
 {
   "firestore": [
     {
-      "database": "ai-studio-android-smartsto-3fc22bcb-c797-4859-ae47-fe57bc1f9935",
+      "database": "(default)",
       "rules": "firestore.rules"
     }
   ],
